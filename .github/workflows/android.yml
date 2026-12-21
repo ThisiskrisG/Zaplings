@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Optional tag to publish the built APK as a GitHub Release
+        description: Optional tag to publish the signed APK as a GitHub Release
         required: false
         type: string
 
@@ -45,11 +45,41 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: zlaps-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Decode Android signing keystore
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?Set the ANDROID_KEYSTORE_BASE64 Actions secret}"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/zlaps-upload-key.jks"
+          test -s "$RUNNER_TEMP/zlaps-upload-key.jks"
+
+      - name: Build signed release APK
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/zlaps-upload-key.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${ANDROID_KEYSTORE_PASSWORD:?Set the ANDROID_KEYSTORE_PASSWORD Actions secret}"
+          : "${ANDROID_KEY_ALIAS:?Set the ANDROID_KEY_ALIAS Actions secret}"
+          : "${ANDROID_KEY_PASSWORD:?Set the ANDROID_KEY_PASSWORD Actions secret}"
+          gradle --no-daemon :app:assembleRelease
+
+      - name: Upload signed release APK artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: zlaps-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
   release:
@@ -62,10 +92,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Download APK artifact
+      - name: Download signed APK artifact
         uses: actions/download-artifact@v4
         with:
-          name: zlaps-debug-apk
+          name: zlaps-release-apk
           path: dist
 
       - name: Publish GitHub Release
@@ -73,4 +103,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           TARGET_SHA: ${{ github.sha }}
-        run: gh release create "$RELEASE_TAG" dist/app-debug.apk --target "$TARGET_SHA" --title "ZLAPS $RELEASE_TAG" --notes "Debug-signed Android APK built by GitHub Actions."
+        run: gh release create "$RELEASE_TAG" dist/app-release.apk --target "$TARGET_SHA" --title "ZLAPS $RELEASE_TAG" --notes "Signed Android release APK built by GitHub Actions."
