@@ -2,7 +2,27 @@
 
 A minimal Android starter app using Gradle 7.5, Android Gradle Plugin 7.4.2, and Kotlin 1.8.22.
 
-## Build
+## Local setup
+
+Install Java 17, Android SDK platform 33 and build-tools 33.0.2, and Gradle 7.5.
+This repository does not include the Gradle wrapper, so the commands use the
+`gradle` executable installed on your machine.
+
+Build a debug APK from the repository root:
+
+```sh
+gradle --no-daemon :app:assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+To install and launch it on a running Android emulator or connected device:
+
+```sh
+gradle --no-daemon :app:installDebug
+```
+
+## GitHub Actions build
 
 The GitHub Actions workflow builds a debug APK on pushes and pull requests targeting `main`. The APK is available from the workflow run's artifacts.
 
